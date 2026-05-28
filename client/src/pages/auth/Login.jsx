@@ -137,22 +137,22 @@ const Login = () => {
                                 {/* Admin */}
                                 <div className="bg-gradient-to-r from-red-50 to-red-100 p-3 rounded-md">
                                     <p className="text-xs font-semibold text-red-700 mb-1">Admin</p>
-                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">admin@college.edu</span></p>
-                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">admin123</span></p>
+                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">admin@pg.com</span></p>
+                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">password123</span></p>
                                 </div>
 
                                 {/* Student */}
                                 <div className="bg-gradient-to-r from-blue-50 to-blue-100 p-3 rounded-md">
                                     <p className="text-xs font-semibold text-blue-700 mb-1">Student</p>
-                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">student1@college.edu</span></p>
-                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">student123</span></p>
+                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">rahul.verma@pg.com</span></p>
+                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">password123</span></p>
                                 </div>
 
                                 {/* Supervisor */}
                                 <div className="bg-gradient-to-r from-purple-50 to-purple-100 p-3 rounded-md">
                                     <p className="text-xs font-semibold text-purple-700 mb-1">Supervisor</p>
-                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">rao@college.edu</span></p>
-                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">rao123</span></p>
+                                    <p className="text-xs text-gray-700">Email: <span className="font-mono font-semibold">anita.sharma@pg.com</span></p>
+                                    <p className="text-xs text-gray-700">Password: <span className="font-mono font-semibold">password123</span></p>
                                 </div>
                             </div>
                         )}
