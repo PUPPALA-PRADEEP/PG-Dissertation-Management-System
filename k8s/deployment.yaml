@@ -1,0 +1,211 @@
+# ==============================================================
+# Kubernetes Deployments — PG Dissertation Management System
+# Deploys: pg-dissertation-server + pg-dissertation-client
+# ==============================================================
+
+# ------ Namespace (optional but professional) -----------------
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pg-dissertation
+  labels:
+    app: pg-dissertation
+
+---
+
+# ------ Secret for sensitive environment variables ------------
+# Create this first:
+#   kubectl create secret generic pg-dissertation-secrets \
+#     --from-literal=mongo-uri='mongodb://your-mongo-uri' \
+#     --from-literal=jwt-secret='your-jwt-secret' \
+#     -n pg-dissertation
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pg-dissertation-secrets
+  namespace: pg-dissertation
+type: Opaque
+# Values below are base64 encoded placeholders — replace with real values
+# To encode: echo -n 'your-value' | base64
+stringData:
+  mongo-uri: "mongodb://pg-dissertation-mongodb:27017/pg_dissertation_db"
+  jwt-secret: "replace_with_your_secure_jwt_secret_key"
+
+---
+
+# ==============================================================
+# Deployment: Express API Server (Backend)
+# ==============================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pg-dissertation-server
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-server
+    tier: backend
+    version: "1.0"
+spec:
+  replicas: 2                       # Run 2 pods for high availability
+  selector:
+    matchLabels:
+      app: pg-dissertation-server
+  strategy:
+    type: RollingUpdate             # Zero-downtime deployment
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: pg-dissertation-server
+        tier: backend
+    spec:
+      containers:
+      - name: server
+        image: yourdockerhubusername/pg-dissertation-server:latest
+        imagePullPolicy: Always     # Always pull latest from Docker Hub
+        ports:
+        - containerPort: 5000
+          name: api-port
+
+        # Environment variables from Secret
+        env:
+        - name: NODE_ENV
+          value: "production"
+        - name: PORT
+          value: "5000"
+        - name: MONGO_URI
+          valueFrom:
+            secretKeyRef:
+              name: pg-dissertation-secrets
+              key: mongo-uri
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: pg-dissertation-secrets
+              key: jwt-secret
+
+        # Resource limits — prevents one pod from consuming all node CPU/RAM
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "500m"
+
+        # Liveness probe — if this fails, Kubernetes restarts the pod
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 15
+          timeoutSeconds: 5
+          failureThreshold: 3
+
+        # Readiness probe — pod only receives traffic when this passes
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 5000
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+        # Mount volume for dissertation file uploads
+        volumeMounts:
+        - name: uploads-volume
+          mountPath: /app/uploads
+
+      volumes:
+      - name: uploads-volume
+        emptyDir: {}               # For production: use PersistentVolumeClaim
+
+---
+
+# ==============================================================
+# Deployment: React Frontend (Client — served by Nginx)
+# ==============================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pg-dissertation-client
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-client
+    tier: frontend
+    version: "1.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pg-dissertation-client
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: pg-dissertation-client
+        tier: frontend
+    spec:
+      containers:
+      - name: client
+        image: yourdockerhubusername/pg-dissertation-client:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 80
+          name: http-port
+
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"
+
+        # Liveness probe — check Nginx is serving
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 15
+          periodSeconds: 20
+
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 10
+
+---
+
+# ==============================================================
+# HorizontalPodAutoscaler — auto-scale backend under load
+# ==============================================================
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: pg-dissertation-server-hpa
+  namespace: pg-dissertation
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: pg-dissertation-server
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+  - type: Resource
+    resource:
+      name: cpu
+      target:
+        type: Utilization
+        averageUtilization: 70

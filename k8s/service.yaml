@@ -1,0 +1,130 @@
+# ==============================================================
+# Kubernetes Services — PG Dissertation Management System
+# Exposes pods so they can communicate and be accessed externally
+# ==============================================================
+
+# ------ Service: Backend API (ClusterIP — internal only) ------
+# The frontend (Nginx) forwards /api requests to this service.
+# Not accessible from outside the cluster (secure by design).
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-dissertation-server
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-server
+    tier: backend
+spec:
+  selector:
+    app: pg-dissertation-server    # Routes traffic to server pods
+  ports:
+  - protocol: TCP
+    port: 5000                     # Port the service listens on
+    targetPort: 5000               # Port inside the container
+    name: api
+  type: ClusterIP                  # Internal only — no external exposure
+
+---
+
+# ------ Service: MongoDB (ClusterIP — internal only) ----------
+# Exposes MongoDB so the server pods can connect to it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-dissertation-mongodb
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-mongodb
+    tier: database
+spec:
+  selector:
+    app: pg-dissertation-mongodb
+  ports:
+  - protocol: TCP
+    port: 27017
+    targetPort: 27017
+    name: mongodb
+  type: ClusterIP
+
+---
+
+# ------ Service: Frontend / React Client (NodePort) -----------
+# Exposes the React frontend externally via a node port.
+# Access at: http://<node-ip>:30080
+# For production: change to LoadBalancer (cloud) or use Ingress
+apiVersion: v1
+kind: Service
+metadata:
+  name: pg-dissertation-client
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-client
+    tier: frontend
+spec:
+  selector:
+    app: pg-dissertation-client    # Routes traffic to client pods
+  ports:
+  - protocol: TCP
+    port: 80                       # Service port
+    targetPort: 80                 # Nginx container port
+    nodePort: 30080                # External port (range: 30000–32767)
+    name: http
+  type: NodePort
+
+# ==============================================================
+# To use LoadBalancer instead (AWS/GCP/Azure):
+# Change  type: NodePort  →  type: LoadBalancer
+# Remove the nodePort line.
+# The cloud provider will assign an external IP automatically.
+# ==============================================================
+
+---
+
+# ==============================================================
+# MongoDB StatefulSet (for persistent database in Kubernetes)
+# ==============================================================
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pg-dissertation-mongodb
+  namespace: pg-dissertation
+  labels:
+    app: pg-dissertation-mongodb
+spec:
+  serviceName: pg-dissertation-mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pg-dissertation-mongodb
+  template:
+    metadata:
+      labels:
+        app: pg-dissertation-mongodb
+        tier: database
+    spec:
+      containers:
+      - name: mongodb
+        image: mongo:7.0
+        ports:
+        - containerPort: 27017
+        env:
+        - name: MONGO_INITDB_DATABASE
+          value: pg_dissertation_db
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: mongodb-storage
+          mountPath: /data/db
+  volumeClaimTemplates:
+  - metadata:
+      name: mongodb-storage
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      resources:
+        requests:
+          storage: 5Gi             # 5 GB persistent disk for MongoDB data

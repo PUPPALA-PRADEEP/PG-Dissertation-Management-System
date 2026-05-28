@@ -1,0 +1,81 @@
+# ==============================================================
+# Docker Compose — PG Dissertation Management System
+# Orchestrates: MongoDB + Express API (server) + React (client)
+# ==============================================================
+version: '3.8'
+
+services:
+
+  # ---- Database Service ----------------------------------------
+  mongodb:
+    image: mongo:7.0
+    container_name: pg-dissertation-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: pg_dissertation_db
+    volumes:
+      - mongodb_data:/data/db    # Persist data between container restarts
+    networks:
+      - pg-dissertation-network
+    ports:
+      - "27017:27017"            # Expose for MongoDB Compass (dev only)
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/pg_dissertation_db --quiet
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # ---- Backend API Service -------------------------------------
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    image: pg-dissertation-server:latest
+    container_name: pg-dissertation-server
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - MONGO_URI=mongodb://mongodb:27017/pg_dissertation_db
+      - JWT_SECRET=${JWT_SECRET}
+    volumes:
+      - uploads_data:/app/uploads   # Persist uploaded dissertation files
+    ports:
+      - "5000:5000"
+    depends_on:
+      mongodb:
+        condition: service_healthy  # Only start after MongoDB is ready
+    networks:
+      - pg-dissertation-network
+
+  # ---- Frontend Service ----------------------------------------
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    image: pg-dissertation-client:latest
+    container_name: pg-dissertation-client
+    restart: unless-stopped
+    ports:
+      - "80:80"                 # Access the app at http://localhost
+    depends_on:
+      - server
+    networks:
+      - pg-dissertation-network
+
+# ---- Persistent Volumes --------------------------------------
+volumes:
+  mongodb_data:
+    driver: local
+    name: pg_dissertation_mongodb_data
+
+  uploads_data:
+    driver: local
+    name: pg_dissertation_uploads
+
+# ---- Network -------------------------------------------------
+networks:
+  pg-dissertation-network:
+    driver: bridge
+    name: pg-dissertation-net
